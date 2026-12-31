@@ -8,21 +8,21 @@ At a target of **80 requests per second**, Kubernetes added a third API replica.
 
 ![Grafana shows the third target appearing and the three traffic series converging near 27 requests per second each.](../images/lab06/grafana-80.webp)
 
-## Three runs, two complete client summaries
+## Three runs at 60, 80 and 100 RPS
 
 RPS means requests per second. The target applies to the whole service. The client reports the rate it achieved by dividing the number of attempts by elapsed time. Each check required HTTP 200 and API version 0.2.0 from `GET /api/v1/platform`.
 
-| Measurement | 60 RPS baseline | 80 RPS trial | Earlier burst, reported target 100 RPS |
+| Measurement | 60 RPS baseline | 80 RPS trial | 100 RPS burst |
 |---|---:|---:|---:|
-| Client duration | 120.03 s | 120.03 s | — |
-| Measured mean RPS | 59.94 | 79.91 | — |
-| Requests checked | 7,194 | 9,592 | — |
-| Failed checks | 0 | 0 | — |
-| Client p95 | 5.75 ms | 6.41 ms | — |
+| Client duration | 120.03 s | 120.03 s | 30.06 s |
+| Measured mean RPS | 59.94 | 79.91 | 99.79 |
+| Requests checked | 7,194 | 9,592 | 3,000 |
+| Failed checks | 0 | 0 | 0 |
+| Client p95 | 5.75 ms | 6.41 ms | 7.91 ms |
 | Highest observed HPA CPU | 64% | 82% | 98% |
 | Observed replicas | 2 | 2 → 3 → 2 | 2 → 4 → 2 |
 
-The runs occurred in the order 60, 100, then 80 RPS. Dashes mark missing client data. Both complete runs used the same route and duration. Increasing the target from 60 to 80 added 2,398 checks. Client p95 rose by 0.66 ms. These observations describe individual runs and do not establish maximum throughput.
+The runs occurred in the order 60, 100, then 80 RPS. The client recorded 19,786 checks across these three LAB06A runs with zero failures. Only the 60 and 80 RPS trials ran for the same duration. Increasing the target from 60 to 80 added 2,398 checks. Client p95 rose by 0.66 ms. These observations describe individual runs and do not establish maximum throughput.
 
 ![CPU and desired replicas for the two 120-second runs. The 80 RPS trial crossed the CPU target and requested a third replica.](../images/lab06/hpa-60-80.png)
 
@@ -46,11 +46,11 @@ The Grafana clock was one hour ahead of UTC. Around 18:24 local time, the health
 
 The [final status](../images/lab06/recovery.png) shows `ScalingActive=True` and `ScalingLimited=True` with reason `TooFewReplicas`. The two-replica minimum kept both pods running at low CPU. The configured scale-down stabilization window was 90 seconds.
 
-## Earlier burst at a reported target of 100 RPS
+## 30-second burst at 100 RPS
 
 The [HPA watch](../images/lab06/burst-hpa.png) shows CPU reaching 98% and replicas moving from two to four and back to two. The [wider dashboard view](../images/lab06/burst-dashboard.webp) shows the original 60 RPS plateau and a shorter second burst. Both healthy and discovered targets reached four. This was a separate run from the later 80 RPS experiment.
 
-The HTTP 200 panel peaked at 75 requests/s in this view. The panel sums per-pod rates over a rolling 45-second window. A brief burst can be smoothed over that window. The screenshot does not establish the client mean, test duration, failure count or p95 for the 100 RPS target.
+The HTTP 200 panel peaked at 75 requests/s in this view. The panel sums per-pod rates over a rolling 45-second window. The client recorded 3,000 requests over 30.06 seconds at a mean of 99.79 requests/s. The burst was shorter than the dashboard window, so the plotted rate can include idle time. The 7.91 ms p95 describes this short burst. A longer run would be needed to assess sustained performance.
 
 ## Repeat the 80 RPS trial
 
