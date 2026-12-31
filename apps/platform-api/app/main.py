@@ -1,17 +1,17 @@
-from fastapi import FastAPI
+import os
+import socket
+
+from fastapi import FastAPI, Request, Response
+from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, Counter, generate_latest
 from pydantic import BaseModel
 
 SERVICE_NAME = "forge-platform-api"
-SERVICE_VERSION = "0.1.0"
-
-
-app = FastAPI(
-    title="ForgePlatform API",
-    description="Secure Internal Developer Platform",
-    version=SERVICE_VERSION,
-    docs_url="/docs",
-    redoc_url=None
-)
+SERVICE_VERSION = "0.2.0"
+app = FastAPI(title="ForgePlatform API", version=SERVICE_VERSION,
+              description="Secure Internal Developer Platform", redoc_url=None)
+registry = CollectorRegistry()
+requests_total = Counter("forge_http_requests", "Completed HTTP requests excluding metrics",
+                         ["route", "status"], registry=registry)
 
 
 class HealthResponse(BaseModel):
@@ -19,26 +19,55 @@ class HealthResponse(BaseModel):
     service: str
 
 
-@app.get(
-    "/health",
-    response_model=HealthResponse,
-    tags=["Health"]
-)
-def health_check():
-    return HealthResponse(
-        status="ok",
-        service=SERVICE_NAME
-    )
+@app.middleware("http")
+async def count_requests(request: Request, call_next):
+    status = 500
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        return response
+    finally:
+        # Keep unknown paths in one bucket to bound label cardinality.
+        route = getattr(request.scope.get("route"), "path", "unmatched")
+        if route != "/metrics":
+            requests_total.labels(route, str(status)).inc()
 
 
-@app.get(
-    "/api/v1/platform",
-    tags=["Platform"]
-)
+@app.get("/health", tags=["Health"])
+def health_check() -> HealthResponse:
+    return HealthResponse(status="ok", service=SERVICE_NAME)
+
+
+@app.get("/ready", tags=["Health"])
+def ready(response: Response):
+    if os.getenv("FORGE_ENV") == "kubernetes":
+        if not all(os.getenv(k) for k in ("POD_NAME", "POD_NAMESPACE", "NODE_NAME")):
+            response.status_code = 503
+            return {"status": "not_ready"}
+    return {"status": "ready"}
+
+
+@app.get("/api/v1/platform", tags=["Platform"])
 def platform_info():
-    return {
-        "name": "ForgePlatform",
-        "version": SERVICE_VERSION,
-        "environment": "local",
-        "description": "Secure Internal Developer Platform"
-    }
+    return {"name": "ForgePlatform", "version": SERVICE_VERSION,
+            "environment": os.getenv("FORGE_ENV", "local"), "description": app.description}
+
+
+@app.get("/api/v1/runtime", tags=["Platform"])
+def runtime():
+    return {"service": SERVICE_NAME, "version": SERVICE_VERSION,
+            "environment": os.getenv("FORGE_ENV", "local"), "hostname": socket.gethostname(),
+            "pod_name": os.getenv("POD_NAME"), "namespace": os.getenv("POD_NAMESPACE"),
+            "node_name": os.getenv("NODE_NAME")}
+
+
+@app.get("/api/v1/templates", tags=["Platform"])
+def templates():
+    return [{"id": "python-fastapi", "status": "example", "path": "apps/platform-api"},
+            {"id": "java-spring-boot", "status": "planned"},
+            {"id": "dotnet-aspnet-core", "status": "planned"}]
+
+
+@app.get("/metrics", response_class=Response, tags=["Observability"])
+def metrics():
+    return Response(generate_latest(registry), headers={"Content-Type": CONTENT_TYPE_LATEST})
