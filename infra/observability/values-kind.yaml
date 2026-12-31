@@ -1,0 +1,31 @@
+# Local kind only. Data is ephemeral. All UIs stay behind ClusterIP.
+grafana:
+  enabled: true
+  sidecar:
+    dashboards:
+      searchNamespace: monitoring
+prometheus:
+  prometheusSpec:
+    retention: 6h
+    retentionSize: 1GB
+    scrapeInterval: 15s
+    evaluationInterval: 15s
+    resources:
+      requests:
+        cpu: 100m
+        memory: 384Mi
+alertmanager:
+  enabled: true
+kubeStateMetrics:
+  enabled: true
+nodeExporter:
+  enabled: true
+# These endpoints may only listen on loopback in kind.
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeEtcd:
+  enabled: false
+kubeProxy:
+  enabled: false

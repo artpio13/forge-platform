@@ -1,0 +1,49 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: forge-api
+  namespace: monitoring
+  labels:
+    release: obs
+spec:
+  namespaceSelector:
+    matchNames: [forge]
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: platform-api
+  podMetricsEndpoints:
+    - port: http
+      path: /metrics
+      interval: 10s
+      scrapeTimeout: 5s
+      relabelings:
+        - action: replace
+          targetLabel: job
+          replacement: forge-api
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: forge-api
+  namespace: monitoring
+  labels:
+    release: obs
+spec:
+  groups:
+    - name: forge.api
+      rules:
+        - alert: ForgeNoHealthyScrapes
+          expr: (sum(up{namespace="forge",job="forge-api"}) or vector(0)) == 0
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: No successful Forge API metrics scrapes for two minutes
+            description: Check pod readiness, PodMonitor selection and the metrics endpoint.
+        - alert: ForgeInsufficientReplicas
+          expr: kube_deployment_status_replicas_available{namespace="forge",deployment="platform-api"} < 2
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: Fewer than two Forge API replicas are available
