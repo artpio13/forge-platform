@@ -1,74 +1,100 @@
 # ForgePlatform
 
-A local platform engineering lab built with FastAPI, Docker, kind and Helm. The first experiment captured pod replacement and manual scaling. The 0.2.0 release adds runtime metadata, a catalog and Prometheus metrics.
+A local Kubernetes lab for deploying a Python API, testing a rolling update and watching the cluster respond to load. It runs on Docker and kind with one control plane and one worker.
 
-[Lab notes in Polish](docs/ForgePlatform.md) · [Watch output](docs/images/watch.png) · [ReplicaSet events](docs/images/replicaset.png)
+**[Autoscaling results](docs/labs/05-results.md) · [Run the experiment](docs/labs/05-cpu-autoscaling.md) · [Rolling update](docs/labs/04-rolling-update.md) · [Changelog](CHANGELOG.md)**
 
-## What the experiment showed
+## What happened under load?
 
-After a controlled deletion, the ReplicaSet replaced pod cg96t with ggv75. The replacement reached 1/1 Ready at age six seconds. Three additional pods then reached readiness during scale-out from two to five. Both original replicas shared one worker. This experiment did not measure request availability or node failover.
+A Python client ran inside the cluster for 120 seconds. It sent requests to the API through a Kubernetes Service and checked each response for HTTP 200 and the expected version. The Horizontal Pod Autoscaler (HPA) increased the replica count from two to four. When CPU usage fell, the controller stepped down to three and then two. Both remaining replicas were ready at the final check.
 
-## 0.2.0 API
+![CPU peaked at 114% of the CPU request. HPA scaled from two to four replicas, then returned to two.](docs/images/lab05/hpa.png)
 
-| GET | Purpose |
-|---|---|
-| /health | Process health for startup and liveness |
-| /ready | Returns 503 in Kubernetes if required runtime metadata is missing |
-| /api/v1/platform | Version and environment |
-| /api/v1/runtime | Hostname, pod, namespace and node from the Downward API |
-| /api/v1/templates | Read-only catalog. Python is an example, Java and .NET are planned |
-| /metrics | Per-process HTTP counters in Prometheus text format |
-| /docs | Swagger UI |
+The two-minute run recorded **7,194 requests, zero failed checks and 5.26 ms p95 latency**. These measurements describe one local run. The [13 samples](docs/images/lab05/samples.csv) cover the load phase. The [controller events](docs/images/lab05/rescale-events.png) capture the subsequent scale-down.
 
-The chart runs two non-root replicas with a read-only root filesystem and no mounted service account token. Keep runtime metadata and metrics internal. The lab uses a ClusterIP service. Prometheus, HPA and a template generator are outside this release.
+## How it works
 
-## Upgrade an existing lab from PowerShell
+```mermaid
+flowchart TD
+    Client["Python test pod"] -->|HTTP| Service["ClusterIP service"]
+    Service --> API["FastAPI pods"]
+    Deployment["Deployment"] -->|manages| API
+    Kubelet["Kubelet"] -->|CPU readings| Metrics["Metrics Server"]
+    Metrics -->|Metrics API| HPA["Horizontal Pod Autoscaler"]
+    HPA -->|replica target| Deployment
+    Helm["Helm chart"] --> Deployment
+    Helm --> HPA
+```
 
-Start in the repository root with Docker Desktop, Python, Helm, kubectl and the forge-platform kind cluster running. Merge these files into a separate Git branch, preserving the existing infra directory. Stop on any failed command. Record the current deployed revision before upgrading. The chart restores the replica count to two.
+- **Deployment.** Helm deploys the [API](apps/platform-api/app/main.py) with startup, readiness and liveness probes. The chart defaults to two replicas. [The kind override](charts/platform-api/values-kind-hpa.yaml) lets HPA manage the count from 2 to 8.
+- **Scaling.** A 60% CPU target with a 50m request corresponds to an average of 30m per pod. Metrics Server supplies CPU usage. The API exposes separate HTTP counters at `/metrics`.
+- **Isolation.** The API runs as UID 10001 with a read-only root filesystem, all Linux capabilities dropped and no mounted service account token. The [pod template](charts/platform-api/templates/deployment.yaml) supplies pod and node metadata via the Downward API.
+
+## Run locally
+
+Use PowerShell at the repository root with Python, Docker Desktop in Linux container mode, kind, kubectl and Helm. The API image uses Python 3.13. The commands below target the local `kind-forge-platform` context.
+
+### 1. Run the seven API tests
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r apps/platform-api/requirements-dev.txt
+.\.venv\Scripts\python.exe -m pytest apps/platform-api/tests -q -p no:cacheprovider -o pythonpath=apps/platform-api
+```
+
+### 2. Create the lab and deploy the API
+
+For a fresh lab, create the cluster once. If `kind get clusters` already lists `forge-platform`, skip creation.
+
+```powershell
+kind create cluster --name forge-platform --config ./infra/kind/cluster.yaml
+```
+
+The chart version is **0.3.0**. It still runs the **0.2.0** API image. The chart uses `imagePullPolicy: Never`, so load the image into kind before installing. The following configuration starts with two fixed replicas. If you already enabled HPA, keep the override from [LAB 05](docs/labs/05-cpu-autoscaling.md) on upgrades.
 
 ```powershell
 $ctx = "kind-forge-platform"
-helm history platform-api --kube-context $ctx -n forge
-kubectl --context $ctx -n forge get deployment platform-api
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r apps/platform-api/requirements-dev.txt
-Push-Location apps/platform-api
-..\..\.venv\Scripts\python.exe -m pytest -q
-Pop-Location
-helm lint ./charts/platform-api
-helm template platform-api ./charts/platform-api -n forge
+kubectl --context $ctx get nodes
 docker build -t forge-platform-api:0.2.0 ./apps/platform-api
 kind load docker-image forge-platform-api:0.2.0 --name forge-platform
-helm upgrade platform-api ./charts/platform-api --kube-context $ctx -n forge --reset-values --wait --timeout 3m
-kubectl --context $ctx -n forge rollout status deployment/platform-api --timeout=90s
-kubectl --context $ctx -n forge get pods -o wide
+helm lint ./charts/platform-api
+helm upgrade --install platform-api ./charts/platform-api --kube-context $ctx -n forge --create-namespace --wait --timeout 3m
+kubectl --context $ctx -n forge get deployment,pods,svc
 kubectl --context $ctx -n forge port-forward service/platform-api 8080:80
 ```
 
-Stop the old port-forward before testing. In another terminal:
+### 3. Verify the service
+
+Open [Swagger UI](http://127.0.0.1:8080/docs) while the port-forward is active. In a second terminal at the repo root, verify readiness and the version. Run the two-replica check before starting a load test.
 
 ```powershell
-$base = "http://127.0.0.1:8080"
-Invoke-RestMethod "$base/ready"
-Invoke-RestMethod "$base/api/v1/platform"
-Invoke-RestMethod "$base/api/v1/runtime"
-Invoke-RestMethod "$base/api/v1/templates"
-(Invoke-WebRequest -UseBasicParsing "$base/metrics").Content
+Invoke-RestMethod http://127.0.0.1:8080/ready
+Invoke-RestMethod http://127.0.0.1:8080/api/v1/platform
+.\.venv\Scripts\python.exe ./scripts/verify_rollout_020.py
 ```
 
-Expect version 0.2.0, environment kubernetes and a pod name matching the pod list. A port-forward targets one pod. Check the Deployment for both ready replicas. During rollout the controller can add one extra pod and targets zero unavailable replicas.
+Expect `ready`, version `0.2.0` and environment `kubernetes`. The [verification script](scripts/verify_rollout_020.py) uses kubectl exec to check all six endpoints in both pods. Stop port forwarding with Ctrl+C. Continue to the [CPU autoscaling guide](docs/labs/05-cpu-autoscaling.md) for Metrics Server and load testing.
 
-## Recovery
+## Experiments and limits
 
-If a rollout stalls, inspect the new pod and its events before reverting. With imagePullPolicy Never the exact image must exist on the worker. Keep the old image loaded for rollback.
+| Experiment | Observation | Evidence |
+|---|---|---|
+| Pod replacement | The replacement reported 1/1 Ready at age six seconds. | [Lab notes in Polish](docs/ForgePlatform.md) |
+| Manual scaling and rollback | Replica count increased from two to five. Helm revision 3 restored revision 1. | [Pod watch](docs/images/watch.png) · [Helm history](docs/images/lab04/result.png) |
+| Rolling update | Two new replicas became ready. The client trace ended before it captured the new version. | [Rollout analysis](docs/labs/04-rolling-update.md) |
+| CPU autoscaling | The replica count followed 2 → 4 → 3 → 2. | [Measurement report](docs/labs/05-results.md) |
 
-```powershell
-kubectl --context kind-forge-platform -n forge describe pods -l app.kubernetes.io/instance=platform-api
-helm history platform-api --kube-context kind-forge-platform -n forge
-```
+The single worker limits this lab to pod-level recovery. The results do not establish worker failover or uninterrupted service during an update. A local kubelet certificate workaround is documented in LAB 05 and is disabled by default.
 
-To revert, substitute the previously recorded successful revision for REVISION in the following command and reopen the port-forward after the rollout.
+## API reference
 
-```powershell
-helm rollback platform-api REVISION --kube-context kind-forge-platform -n forge --wait --timeout 3m
-```
+| GET | Response |
+|---|---|
+| `/health` | Process health for startup and liveness |
+| `/ready` | Readiness, including required Kubernetes metadata |
+| `/api/v1/platform` | Platform name, version and environment |
+| `/api/v1/runtime` | Pod, namespace and node identity |
+| `/api/v1/templates` | Read-only catalog with a Python example and planned Java and .NET entries |
+| `/metrics` | Per-process HTTP counters in Prometheus text format |
+
+The next experiment will compare application latency and replica counts on a Grafana dashboard. Prometheus scraping, dashboards and alerts are planned work.

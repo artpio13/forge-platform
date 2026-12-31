@@ -1,33 +1,26 @@
-# LAB 05 · CPU autoscaling on kind
+# LAB 05 · Reproduce CPU autoscaling on kind
 
-**Goal** — Observe the CPU signal, the replica decision and the return to idle. The app image stays at 0.2.0. Chart 0.3.0 adds an optional autoscaler. No rebuild or Git tag is required.
+[Measured results](05-results.md) · [Chart defaults](../../charts/platform-api/values.yaml) · [Python client](../../scripts/lab05_client.py)
 
-The API's `/metrics` exposes HTTP counters. For this experiment Metrics Server supplies resource usage to Kubernetes. At a 50m CPU request per API container, a 60% target corresponds to a mean of 30m per pod. The 500m CPU limit has a different purpose. A short spike may be smoothed out.
+**Question.** Does the API scale up under sustained traffic and return to two replicas after the traffic stops?
 
-## 1. Start from the tested code
+This guide assumes a local kind cluster running the API from the [README](../../README.md). Run PowerShell from the repository root. Start a new terminal if an existing port-forward is active. The chart and API versions are 0.3.0 and 0.2.0 respectively.
 
-Use PowerShell at the repo root. Start a branch from the verified tag with a clean working tree, then merge the package folders into the root. Preserve local chart customizations if any. This kit is based on the 0.2.0 chart.
-
-```powershell
-Set-Location E:\lab\forge-platform
-git status --short
-git switch -c feature/hpa-v0.3.0 v0.2.0
-```
-
-All subsequent commands assume the package has been extracted. Stop on any unexpected failure. Use the same terminal for variables.
+## 1. Check for an existing metrics provider
 
 ```powershell
 $ctx = "kind-forge-platform"
 kubectl --context $ctx get nodes
+kubectl --context $ctx -n forge get deployment platform-api
+helm history platform-api --kube-context $ctx -n forge
 kubectl --context $ctx get deployment -A | Select-String metrics-server
 kubectl --context $ctx get apiservice v1beta1.metrics.k8s.io
-helm history platform-api --kube-context $ctx -n forge
-git diff -- charts/platform-api
+kubectl --context $ctx -n forge top pods
 ```
 
-If a provider already exists, inspect its logs and APIService conditions before installing anything. If the Deployment search returns nothing and the APIService is missing (NotFound), proceed. Record the current successful platform-api revision. The screenshot shows revision 5.
+Record the current successful Helm revision for recovery. If both API pods have numeric CPU and memory values, continue to step 3. If the APIService is missing and no Metrics Server deployment exists, install the provider. If the provider already exists but is unhealthy, use the diagnostics below.
 
-## 2. Install the metrics provider
+## 2. Install Metrics Server once
 
 ```powershell
 helm repo add metrics-server https://kubernetes-sigs.github.io/metrics-server/
@@ -39,7 +32,7 @@ kubectl --context $ctx top nodes
 kubectl --context $ctx -n forge top pods
 ```
 
-Wait for the first samples if needed. The gate is numeric CPU and memory values for both API pods. If it fails, inspect the cause.
+Allow the first readings to arrive. If the API is still unavailable, inspect the provider.
 
 ```powershell
 kubectl --context $ctx -n kube-system logs deployment/metrics-server --tail=60
@@ -47,17 +40,24 @@ kubectl --context $ctx describe apiservice v1beta1.metrics.k8s.io
 kubectl --context $ctx -n kube-system get pods -o wide
 ```
 
-**Only for an isolated, disposable kind cluster with a confirmed kubelet x509 certificate verification error** — the optional file below disables verification of the kubelet serving certificate by Metrics Server. Avoid this on shared or cloud clusters. It does not fix image pull or network failures. Prefer trusted kubelet certificates where available.
+<details>
+<summary>Local kind workaround for a confirmed kubelet x509 error</summary>
+
+The original kubelet certificates lacked IP subject alternative names. Prefer trusted certificates that cover the node addresses. The [test-only values](../../infra/metrics-server/kind-test-only.yaml) disable kubelet certificate verification by Metrics Server. Use this workaround only on a disposable, isolated kind cluster, never on a shared or cloud cluster.
 
 ```powershell
 helm upgrade metrics-server metrics-server/metrics-server --version 3.14.0 --kube-context $ctx -n kube-system -f ./infra/metrics-server/kind-test-only.yaml --wait --timeout 2m
 ```
 
-Repeat both top checks. To restore verification once trusted certificates are configured, upgrade the metrics-server release with --reset-values and without the override file.
+Repeat both top checks. Once trusted certificates are configured, restore verification by upgrading this lab release with its default values. A manual patch to the live Deployment alone does not update Helm's saved values.
 
-## 3. Enable HPA
+</details>
 
-The default chart keeps two fixed replicas. With the override, the Deployment omits spec.replicas so upgrades do not impose a count on the HPA. On first handover the count may temporarily fall to one. Do this before generating traffic. The HPA minimum is two. Keep using the override on subsequent upgrades while autoscaling is desired.
+## 3. Enable the autoscaler
+
+The API requests 50m CPU per pod. A target of 60% corresponds to a mean of 30m per pod. The 500m CPU limit serves a separate purpose. The HPA uses CPU measurements from Metrics Server independently of the HTTP counters at /metrics.
+
+The [Deployment template](../../charts/platform-api/templates/deployment.yaml) omits `spec.replicas` when the HPA is enabled. During the initial handover the number of pods can briefly fall to one. Wait for the minimum of two ready pods before sending traffic. Keep using the override on future upgrades while autoscaling is desired.
 
 ```powershell
 $chart = "./charts/platform-api"
@@ -69,41 +69,38 @@ kubectl --context $ctx -n forge get deployment platform-api
 kubectl --context $ctx -n forge get hpa platform-api -w
 ```
 
-Wait for two ready replicas and a numeric CPU target. If you see sustained unknown values, use kubectl describe hpa and check CPU requests. Leave the watch open. Ctrl+C only stops observation.
+Leave the watch open. Wait for a numeric CPU target. If the value stays unknown, inspect the HPA conditions and check the CPU requests.
 
-## 4. Measure in a second PowerShell terminal
+## 4. Generate traffic from a second terminal
 
 ```powershell
-Set-Location E:\lab\forge-platform
 .\.venv\Scripts\python.exe .\scripts\lab05.py --seconds 120 --rps 60
 ```
 
-The Python launcher needs kubectl on PATH and permission to read the HPA and create, inspect, read logs from and remove its temporary pod in forge. It uses the previously loaded image, a fixed internal service, no API token in the pod, and a time limit. There is no port-forward or additional pip dependency. If the process is interrupted abruptly the pod has a deadline. Use the exact name printed in the report filename to check for a leftover pod.
+The [launcher](../../scripts/lab05.py) uses kubectl to inspect the HPA and create a temporary pod in the forge namespace. The pod runs a Python client against a fixed in-cluster address, using the existing API image. It has a time limit and no mounted service account token. The launcher collects its logs and removes the pod.
 
-The report forge-lab05-*.json records HPA readings about every ten seconds and a client summary with response count, errors, achieved rate and p95 latency in milliseconds. Failed requests include timeouts, HTTP errors and unexpected API versions. The target rate is an upper bound. The tool stops after the load phase. Keep watching HPA separately for the cooldown and record its final state. The 90-second scale-down stabilization window is not a deadline.
+The report `forge-lab05-*.json` includes HPA observations, the achieved rate, failed checks and p95 latency. A timeout, an HTTP failure or the wrong API version counts as a failed check. The target rate is an upper bound. The client stops recording at the end of the load phase.
 
-If CPU remains below target, check the achieved rate and test errors. After cooldown, try 80 or 100 requests per second for up to 180 seconds in this local lab. Reaching eight replicas is not a success criterion.
+## 5. Capture scale-down
+
+Keep the HPA watch open after the client exits. When the deployment returns to two replicas, run the following in the second terminal.
 
 ```powershell
 kubectl --context kind-forge-platform -n forge describe hpa platform-api
 kubectl --context kind-forge-platform -n forge get deployment platform-api
 ```
 
-| Evidence to capture | Result |
-|---|---|
-| Idle CPU and ready replicas | Pending |
-| Peak CPU, desired and actual replicas | Pending |
-| Requests, failed checks and p95 | Pending |
-| Time to return to two replicas | Pending |
+Compare the controller events with the [recorded run](05-results.md). The reference run showed 2 → 4 → 3 → 2 replicas. Timing and the peak count depend on the machine. The 90-second stabilization window retains recent recommendations, so lower CPU readings can coexist with four replicas.
 
-## 5. Restore the prior configuration if desired
+If there is no scale-out, inspect the achieved rate, failures, workload CPU and HPA conditions before changing the test. Stop the watch with Ctrl+C.
 
-Check history first. Use the recorded pre-lab revision only if it matches the intended release. Rolling back platform-api removes its HPA and restores its previous chart. Metrics Server remains available to other workloads.
+## 6. Return to fixed replicas if needed
+
+To disable HPA on this lab's chart, use the same release with the fixed replica settings. The Metrics Server deployment remains available. For a rollback to an older chart, first confirm the intended revision in Helm history.
 
 ```powershell
-helm history platform-api --kube-context kind-forge-platform -n forge
-# Only if revision 5 is the verified pre-lab release
-helm rollback platform-api 5 --kube-context kind-forge-platform -n forge --wait
+helm upgrade platform-api ./charts/platform-api --kube-context kind-forge-platform -n forge --set autoscaling.enabled=false --set replicaCount=2 --wait --timeout 3m
+kubectl --context kind-forge-platform -n forge get deployment platform-api
 ```
 
 [Metrics Server](https://github.com/kubernetes-sigs/metrics-server) · [Kubernetes HPA](https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/)
