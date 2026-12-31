@@ -1,0 +1,3 @@
+# Only for the disposable local kind lab if kubelet logs show x509 failures.
+args:
+  - --kubelet-insecure-tls

@@ -5,3 +5,10 @@ image:
   pullPolicy: Never
 service:
   port: 80
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 8
+  targetCPUUtilizationPercentage: 60
+  scaleDownWindowSeconds: 90
