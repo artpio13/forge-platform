@@ -1,0 +1,27 @@
+{
+  "probe": "lab06c-1de9a276ead3",
+  "requests_404": 16,
+  "events": [
+    {
+      "utc": "2027-01-01T21:20:48.973757+00:00",
+      "prometheus": "inactive",
+      "alertmanager_present": false
+    },
+    {
+      "utc": "2027-01-01T21:21:10.112318+00:00",
+      "prometheus": "pending",
+      "alertmanager_present": false
+    },
+    {
+      "utc": "2027-01-01T21:21:37.320143+00:00",
+      "prometheus": "firing",
+      "alertmanager_present": true
+    },
+    {
+      "utc": "2027-01-01T21:22:52.745802+00:00",
+      "prometheus": "inactive",
+      "alertmanager_present": false
+    }
+  ],
+  "passed": true
+}

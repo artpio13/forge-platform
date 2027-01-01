@@ -4,6 +4,18 @@ A local Kubernetes lab for deploying a Python API, testing a rolling update and 
 
 **[Autoscaling results](docs/labs/05-results.md) · [Run the experiment](docs/labs/05-cpu-autoscaling.md) · [Rolling update](docs/labs/04-rolling-update.md) · [Changelog](CHANGELOG.md)**
 
+## How did Prometheus detect a burst of 404s?
+
+A controlled test sent **16 requests** to a missing route on the local cluster. The client observed the warning in Alertmanager after **48.35 seconds**. After the test traffic stopped, the warning cleared and the platform endpoint returned HTTP 200.
+
+![Grafana shows a latency check followed by the 404 burst and the pending and firing states](docs/images/lab06c/latency-and-alerts.webp)
+
+| Lab | What to inspect |
+| --- | --- |
+| [Prometheus and Grafana](docs/labs/06-observability.md) | API traffic, scrape health and available replicas |
+| [Loki and Alloy](docs/labs/06b-results.md) | Trace a request by its probe ID |
+| [Latency and alert recovery](docs/labs/06c-results.md) | Compare the alert timeline with the access logs and [repeat the drill](docs/labs/06c-latency-alerts.md) |
+
 ## What happened under load?
 
 A Python client ran inside the cluster for 120 seconds. It sent requests to the API through a Kubernetes Service and checked each response for HTTP 200 and the expected version. The Horizontal Pod Autoscaler (HPA) increased the replica count from two to four. When CPU usage fell, the controller stepped down to three and then two. Both remaining replicas were ready at the final check.
@@ -34,7 +46,7 @@ flowchart TD
 
 Use PowerShell at the repository root with Python, Docker Desktop in Linux container mode, kind, kubectl and Helm. The API image uses Python 3.13. The commands below target the local `kind-forge-platform` context.
 
-### 1. Run the seven API tests
+### 1. Run the API tests
 
 ```powershell
 python -m venv .venv
@@ -50,7 +62,7 @@ For a fresh lab, create the cluster once. If `kind get clusters` already lists `
 kind create cluster --name forge-platform --config ./infra/kind/cluster.yaml
 ```
 
-The chart version is **0.3.0**. It still runs the **0.2.0** API image. The chart uses `imagePullPolicy: Never`, so load the image into kind before installing. The following configuration starts with two fixed replicas. If you already enabled HPA, keep the override from [LAB 05](docs/labs/05-cpu-autoscaling.md) on upgrades.
+The chart version is **0.3.0**. The baseline below uses the **0.2.0** tag. LAB06C deploys a separate image tag and keeps the same API version. The chart uses `imagePullPolicy: Never`, so load the image into kind before installing. The following configuration starts with two fixed replicas. If you already enabled HPA, keep the override from [LAB 05](docs/labs/05-cpu-autoscaling.md) on upgrades.
 
 ```powershell
 $ctx = "kind-forge-platform"
