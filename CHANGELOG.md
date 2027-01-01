@@ -2,7 +2,7 @@
 
 Each release tracks the platform configuration. The API image changes only when application code changes.
 
-## Unreleased · Observability
+## v0.4.0 · Observability and alerting
 
 - Added Prometheus scrape monitoring, Grafana panels and rules for missing scrapes and insufficient replicas.
 - Collected API access logs with Alloy and Loki. [Verified the request lookup](docs/labs/06b-results.md) with a probe ID.
