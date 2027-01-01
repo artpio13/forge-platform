@@ -1,0 +1,40 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: forge-lab06c
+  namespace: monitoring
+  labels:
+    release: obs
+spec:
+  groups:
+    - name: forge.lab06c
+      interval: 15s
+      rules:
+        - alert: ForgeLab06cNotFoundBurst
+          expr: |
+            sum(increase(forge_http_requests_total{namespace="forge",job="forge-api",route="unmatched",status="404"}[90s])) > 5
+          for: 30s
+          labels:
+            severity: warning
+            lab: lab06c
+          annotations:
+            summary: Elevated unmatched 404 responses in the Forge lab
+            description: Check Forge Loki for missing routes and the lab06c marker. The estimate covers all unmatched routes.
+        - alert: ForgePlatformSlowP95
+          expr: |
+            (
+              histogram_quantile(0.95, sum by (le) (
+                rate(forge_http_request_duration_seconds_bucket{namespace="forge",job="forge-api",route="/api/v1/platform"}[2m])
+              )) > 0.1
+            )
+            and
+            (
+              sum(increase(forge_http_request_duration_seconds_count{namespace="forge",job="forge-api",route="/api/v1/platform"}[2m])) >= 100
+            )
+          for: 2m
+          labels:
+            severity: warning
+            lab: lab06c
+          annotations:
+            summary: Platform API p95 exceeded 100 ms for two minutes
+            description: Inspect the latency dashboard, traffic and CPU. Thresholds are specific to this lab.

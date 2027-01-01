@@ -2,6 +2,13 @@
 
 Each release tracks the platform configuration. The API image changes only when application code changes.
 
+## v0.4.0 · Observability and alerting
+
+- Added Prometheus scrape monitoring, Grafana panels and rules for missing scrapes and insufficient replicas.
+- Collected API access logs with Alloy and Loki. [Verified the request lookup](docs/labs/06b-results.md) with a probe ID.
+- Added a server-side duration histogram, p95 and unmatched 404 warnings, and a [repeatable drill](docs/labs/06c-latency-alerts.md) for the local kind cluster.
+- [Recorded 16 intentional 404s](docs/labs/06c-results.md), observed the warning in Alertmanager and verified HTTP 200 after recovery.
+
 ## v0.3.0 · CPU autoscaling
 
 - Enabled optional HPA in the Helm chart. The kind override sets a target of 60% of requested CPU and allows 2–8 replicas.

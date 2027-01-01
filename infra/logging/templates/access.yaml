@@ -1,0 +1,49 @@
+{{- if or (ne .Release.Namespace "monitoring") (ne .Release.Name "forge-logs") }}
+{{- fail "Use release forge-logs in namespace monitoring" }}
+{{- end }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: forge-alloy
+  namespace: monitoring
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: forge-alloy
+  namespace: forge
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: forge-alloy
+  namespace: forge
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: forge-alloy
+subjects:
+  - kind: ServiceAccount
+    name: forge-alloy
+    namespace: monitoring
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: forge-loki
+  namespace: monitoring
+spec:
+  type: ClusterIP
+  selector:
+    app: forge-loki
+  ports:
+    - name: http
+      port: 3100
+      targetPort: http

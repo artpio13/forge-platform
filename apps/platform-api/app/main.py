@@ -1,8 +1,9 @@
 import os
 import socket
+from time import perf_counter
 
 from fastapi import FastAPI, Request, Response
-from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, Counter, generate_latest
+from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, Counter, Histogram, generate_latest
 from pydantic import BaseModel
 
 SERVICE_NAME = "forge-platform-api"
@@ -12,6 +13,14 @@ app = FastAPI(title="ForgePlatform API", version=SERVICE_VERSION,
 registry = CollectorRegistry()
 requests_total = Counter("forge_http_requests", "Completed HTTP requests excluding metrics",
                          ["route", "status"], registry=registry)
+duration = Histogram(
+    "forge_http_request_duration_seconds",
+    "Seconds from middleware entry to response headers or an exception.",
+    ["route"],
+    buckets=(.00025, .0005, .001, .002, .003, .005, .0075, .01, .015, .025,
+             .05, .075, .1, .15, .25, .5, 1, 2.5, 5, 10),
+    registry=registry,
+)
 
 
 class HealthResponse(BaseModel):
@@ -21,16 +30,20 @@ class HealthResponse(BaseModel):
 
 @app.middleware("http")
 async def count_requests(request: Request, call_next):
+    started = perf_counter()
     status = 500
     try:
         response = await call_next(request)
         status = response.status_code
         return response
     finally:
+        elapsed = perf_counter() - started
         # Keep unknown paths in one bucket to bound label cardinality.
         route = getattr(request.scope.get("route"), "path", "unmatched")
         if route != "/metrics":
             requests_total.labels(route, str(status)).inc()
+            if route.startswith("/api/"):
+                duration.labels(route).observe(elapsed)
 
 
 @app.get("/health", tags=["Health"])

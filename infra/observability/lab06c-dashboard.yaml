@@ -1,0 +1,257 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: forge-lab06c-dashboard
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+data:
+  forge-lab06c.json: |
+    {
+      "uid": "forge-lab06c",
+      "title": "ForgePlatform - API latency and alerts",
+      "tags": [
+        "forge",
+        "kind"
+      ],
+      "schemaVersion": 39,
+      "version": 1,
+      "timezone": "browser",
+      "refresh": "10s",
+      "time": {
+        "from": "now-15m",
+        "to": "now"
+      },
+      "panels": [
+        {
+          "id": 1,
+          "title": "Platform latency · server side",
+          "description": "Estimates over a rolling two minutes. Measures time to response headers. Idle windows may be empty.",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 0,
+            "w": 12,
+            "h": 10
+          },
+          "targets": [
+            {
+              "expr": "histogram_quantile(0.50, sum by (le) (rate(forge_http_request_duration_seconds_bucket{namespace=\"forge\",job=\"forge-api\",route=\"/api/v1/platform\"}[2m])))",
+              "legendFormat": "p50",
+              "refId": "A",
+              "range": true
+            },
+            {
+              "expr": "histogram_quantile(0.95, sum by (le) (rate(forge_http_request_duration_seconds_bucket{namespace=\"forge\",job=\"forge-api\",route=\"/api/v1/platform\"}[2m])))",
+              "legendFormat": "p95",
+              "refId": "B",
+              "range": true
+            },
+            {
+              "expr": "histogram_quantile(0.99, sum by (le) (rate(forge_http_request_duration_seconds_bucket{namespace=\"forge\",job=\"forge-api\",route=\"/api/v1/platform\"}[2m])))",
+              "legendFormat": "p99",
+              "refId": "C",
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "min": 0,
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 6,
+                "spanNulls": false,
+                "lineInterpolation": "linear"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "calcs": [
+                "lastNotNull",
+                "max"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          }
+        },
+        {
+          "id": 2,
+          "title": "Platform traffic · measured requests",
+          "description": "Only requests with a recorded duration for /api/v1/platform appear here.",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 0,
+            "w": 12,
+            "h": 10
+          },
+          "targets": [
+            {
+              "expr": "sum by (pod) (rate(forge_http_request_duration_seconds_count{namespace=\"forge\",job=\"forge-api\",route=\"/api/v1/platform\"}[2m]))",
+              "legendFormat": "{{pod}}",
+              "refId": "A",
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "reqps",
+              "min": 0,
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 6,
+                "spanNulls": false,
+                "lineInterpolation": "linear"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "calcs": [
+                "lastNotNull",
+                "max"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          }
+        },
+        {
+          "id": 3,
+          "title": "Unmatched 404 responses · last 90 s",
+          "description": "The drill rule requires an estimated count above 5 for 30 seconds. Other missing routes also contribute.",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 10,
+            "w": 12,
+            "h": 10
+          },
+          "targets": [
+            {
+              "expr": "sum(increase(forge_http_requests_total{namespace=\"forge\",job=\"forge-api\",route=\"unmatched\",status=\"404\"}[90s]))",
+              "legendFormat": "404 estimate",
+              "refId": "A",
+              "range": true
+            },
+            {
+              "expr": "vector(5)",
+              "legendFormat": "Threshold",
+              "refId": "B",
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "min": 0,
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 6,
+                "spanNulls": false,
+                "lineInterpolation": "linear"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "calcs": [
+                "lastNotNull",
+                "max"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          }
+        },
+        {
+          "id": 4,
+          "title": "Active LAB06C alerts",
+          "description": "Each active alert has value one. An empty panel is normal with no pending or firing alerts. Confirm receipt separately in Alertmanager.",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 10,
+            "w": 12,
+            "h": 10
+          },
+          "targets": [
+            {
+              "expr": "max by (alertname, alertstate) (ALERTS{lab=\"lab06c\",alertstate=~\"pending|firing\"})",
+              "legendFormat": "{{alertname}} · {{alertstate}}",
+              "refId": "A",
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "min": 0,
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 6,
+                "spanNulls": false,
+                "lineInterpolation": "linear"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "calcs": [
+                "lastNotNull",
+                "max"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          }
+        }
+      ]
+    }
