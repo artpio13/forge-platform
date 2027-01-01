@@ -1,0 +1,282 @@
+{
+  "uid": "forge-logs-lab06b",
+  "title": "ForgePlatform - API access logs",
+  "tags": [
+    "forge",
+    "kind",
+    "loki"
+  ],
+  "schemaVersion": 39,
+  "version": 1,
+  "timezone": "browser",
+  "refresh": "10s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "HTTP status · last 60 s",
+      "description": "Each point counts GET /api/ access lines in the preceding minute. Overlapping windows must not be added together. Gaps indicate no matching data.",
+      "datasource": {
+        "type": "loki",
+        "uid": "forge-loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "forge-loki"
+          },
+          "editorMode": "code",
+          "expr": "sum by (status) (count_over_time({namespace=\"forge\",app=\"platform-api\",container=\"api\"} |= \"GET /api/\" | regexp `HTTP/[0-9.]+\" (?P<status>[0-9]{3}) ` | status=~\"[1-5][0-9]{2}\" [1m]))",
+          "queryType": "range",
+          "legendFormat": "HTTP {{status}}"
+        }
+      ],
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "max"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "stepAfter",
+            "lineWidth": 2,
+            "fillOpacity": 15,
+            "showPoints": "auto",
+            "spanNulls": false
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^HTTP 2[0-9]{2}$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^HTTP 3[0-9]{2}$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^HTTP 4[0-9]{2}$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^HTTP 5[0-9]{2}$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Requests by pod · last 60 s",
+      "description": "Each point counts GET /api/ access lines in the preceding minute. Overlapping windows must not be added together. Gaps indicate no matching data.",
+      "datasource": {
+        "type": "loki",
+        "uid": "forge-loki"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "forge-loki"
+          },
+          "editorMode": "code",
+          "expr": "sum by (pod) (count_over_time({namespace=\"forge\",app=\"platform-api\",container=\"api\"} |= \"GET /api/\" [1m]))",
+          "queryType": "range",
+          "legendFormat": "{{pod}}"
+        }
+      ],
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "max"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "stepAfter",
+            "lineWidth": 2,
+            "fillOpacity": 15,
+            "showPoints": "auto",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "type": "logs",
+      "title": "Client and server errors · 4xx / 5xx",
+      "description": "GET /api/ responses only. An intentional LAB06B 404 should appear here. No matching entries is normal during successful traffic.",
+      "datasource": {
+        "type": "loki",
+        "uid": "forge-loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 24,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "forge-loki"
+          },
+          "editorMode": "code",
+          "expr": "{namespace=\"forge\",app=\"platform-api\",container=\"api\"} |= \"GET /api/\" |~ `HTTP/[0-9.]+\" [45][0-9]{2} `",
+          "queryType": "range",
+          "maxLines": 250
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "prettifyLogMessage": false,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      }
+    },
+    {
+      "id": 4,
+      "type": "logs",
+      "title": "API access log · GET /api/",
+      "description": "The newest 250 matching lines. Expand an entry to see its pod. Health probes and metrics scrapes are excluded.",
+      "datasource": {
+        "type": "loki",
+        "uid": "forge-loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "forge-loki"
+          },
+          "editorMode": "code",
+          "expr": "{namespace=\"forge\",app=\"platform-api\",container=\"api\"} |= \"GET /api/\"",
+          "queryType": "range",
+          "maxLines": 250
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "prettifyLogMessage": false,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      }
+    }
+  ]
+}

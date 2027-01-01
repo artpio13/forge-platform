@@ -1,0 +1,47 @@
+discovery.kubernetes "api" {
+  role = "pod"
+  namespaces {
+    names = ["forge"]
+  }
+  selectors {
+    role  = "pod"
+    label = "app.kubernetes.io/instance=platform-api"
+  }
+}
+
+discovery.relabel "api" {
+  targets = discovery.kubernetes.api.targets
+
+  rule {
+    source_labels = ["__meta_kubernetes_pod_container_name"]
+    regex         = "api"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_namespace"]
+    target_label  = "namespace"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_name"]
+    target_label  = "pod"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_container_name"]
+    target_label  = "container"
+  }
+  rule {
+    target_label = "app"
+    replacement  = "platform-api"
+  }
+}
+
+loki.source.kubernetes "api" {
+  targets    = discovery.relabel.api.output
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://forge-loki.monitoring.svc:3100/loki/api/v1/push"
+  }
+}

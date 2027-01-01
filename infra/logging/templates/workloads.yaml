@@ -1,0 +1,94 @@
+{{- range $name := list "loki" "alloy" }}
+{{- $isLoki := eq $name "loki" }}
+{{- $file := ternary "loki.yaml" "config.alloy" $isLoki }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: forge-{{ $name }}
+  namespace: monitoring
+data:
+  {{ $file }}: |
+{{ $.Files.Get $file | indent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: forge-{{ $name }}
+  namespace: monitoring
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: forge-{{ $name }}
+  template:
+    metadata:
+      labels:
+        app: forge-{{ $name }}
+      annotations:
+        config-hash: {{ $.Files.Get $file | sha256sum | quote }}
+    spec:
+      automountServiceAccountToken: {{ not $isLoki }}
+      {{- if not $isLoki }}
+      serviceAccountName: forge-alloy
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: {{ $name }}
+          image: {{ index $.Values $name | quote }}
+          args:
+            {{- if $isLoki }}
+            - -config.file=/config/loki.yaml
+            {{- else }}
+            - run
+            - --disable-reporting
+            - --server.http.listen-addr=0.0.0.0:12345
+            - --storage.path=/data
+            - /config/config.alloy
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: {{ ternary 3100 12345 $isLoki }}
+          readinessProbe:
+            httpGet:
+              path: {{ ternary "/ready" "/-/ready" $isLoki }}
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: {{ ternary "1Gi" "512Mi" $isLoki }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: forge-{{ $name }}
+        - name: data
+          emptyDir:
+            sizeLimit: 2Gi
+        - name: tmp
+          emptyDir: {}
+{{ end }}

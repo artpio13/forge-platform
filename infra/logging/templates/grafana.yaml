@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: forge-logs-source
+  namespace: monitoring
+  labels:
+    grafana_datasource: "1"
+data:
+  forge-loki.yaml: |
+    apiVersion: 1
+    prune: true
+    datasources:
+      - name: Forge Loki
+        uid: forge-loki
+        type: loki
+        access: proxy
+        url: http://forge-loki.monitoring.svc:3100
+        isDefault: false
+        editable: false

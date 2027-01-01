@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: forge-logs-dashboard
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+data:
+  forge-logs.json: |
+{{ .Files.Get "dashboards/forge-logs.json" | indent 4 }}
