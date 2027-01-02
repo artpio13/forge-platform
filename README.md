@@ -15,6 +15,7 @@ A controlled test sent **16 requests** to a missing route on the local cluster. 
 | [Prometheus and Grafana](docs/labs/06-observability.md) | API traffic, scrape health and available replicas |
 | [Loki and Alloy](docs/labs/06b-results.md) | Trace a request by its probe ID |
 | [Latency and alert recovery](docs/labs/06c-results.md) | Compare the alert timeline with the access logs and [repeat the drill](docs/labs/06c-latency-alerts.md) |
+| [Continuous integration](docs/labs/07-continuous-integration.md) | Follow a pull request from API and Helm checks to two replicas in a disposable kind cluster |
 
 ## What happened under load?
 
@@ -107,6 +108,6 @@ The single worker limits this lab to pod-level recovery. The results do not esta
 | `/api/v1/platform` | Platform name, version and environment |
 | `/api/v1/runtime` | Pod, namespace and node identity |
 | `/api/v1/templates` | Read-only catalog with a Python example and planned Java and .NET entries |
-| `/metrics` | Per-process HTTP counters in Prometheus text format |
+| `/metrics` | Per-process HTTP counters and API duration histograms in Prometheus text format |
 
-The next experiment will compare application latency and replica counts on a Grafana dashboard. Prometheus scraping, dashboards and alerts are planned work.
+The [latency and alert report](docs/labs/06c-results.md) connects these metrics to Grafana, Loki and Alertmanager. The [CI workflow](.github/workflows/ci.yml) checks the API histogram in each replica.
