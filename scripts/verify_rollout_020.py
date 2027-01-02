@@ -1,9 +1,11 @@
-"""Check both replicas of ForgePlatform 0.2.0 in the local kind lab."""
+"""Check both replicas of ForgePlatform 0.2.0 in a selected kind cluster."""
+import argparse
+from functools import partial
 import json
 import subprocess
 import sys
 
-KUBE = ["kubectl", "--context", "kind-forge-platform", "-n", "forge"]
+DEFAULT_CONTEXT = "kind-forge-platform"
 LABEL = "app.kubernetes.io/instance=platform-api"
 PROBE = """
 import json
@@ -15,14 +17,19 @@ def get(path):
 
 result = {p: json.loads(get(p)) for p in (
     "/health", "/ready", "/api/v1/platform", "/api/v1/runtime", "/api/v1/templates")}
-result["counter"] = any(line.startswith("forge_http_requests_total{")
-                        for line in get("/metrics").splitlines())
+metrics = get("/metrics").splitlines()
+result["counter"] = any(line.startswith("forge_http_requests_total{") for line in metrics)
+result["histogram"] = any(
+    line.startswith('forge_http_request_duration_seconds_count{route="/api/v1/platform"} ')
+    and float(line.split()[1]) > 0 for line in metrics
+)
 print(json.dumps(result))
 """
 
 
-def kubectl(*args, stdin=None):
-    cmd = subprocess.run(KUBE + list(args), input=stdin, text=True, timeout=35,
+def run_kubectl(context, *args, stdin=None):
+    command = ["kubectl", "--context", context, "-n", "forge", *args]
+    cmd = subprocess.run(command, input=stdin, text=True, timeout=35,
                          stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if cmd.returncode:
         raise RuntimeError(cmd.stderr.strip() or "kubectl failed")
@@ -30,6 +37,12 @@ def kubectl(*args, stdin=None):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--context", default=DEFAULT_CONTEXT)
+    parser.add_argument("--expected-image", help="Require this exact api container image")
+    parser.add_argument("--check-histogram", action="store_true", help="Require LAB06C metrics")
+    args = parser.parse_args()
+    kubectl = partial(run_kubectl, args.context)
     pods = kubectl("get", "pods", "-l", LABEL, "-o", "json")["items"]
     live = [p for p in pods if not p["metadata"].get("deletionTimestamp")]
     if len(live) != 2:
@@ -40,6 +53,10 @@ def main():
                     for c in pod["status"].get("conditions", []))
         if not ready:
             raise RuntimeError(f"{name} is not Ready")
+        if args.expected_image:
+            images = [c["image"] for c in pod["spec"]["containers"] if c["name"] == "api"]
+            if images != [args.expected_image]:
+                raise RuntimeError(f"{name} expected {args.expected_image}, found {images}")
         data = kubectl("exec", "-i", name, "-c", "api", "--", "python", "-", stdin=PROBE)
         runtime = data["/api/v1/runtime"]
         info = data["/api/v1/platform"]
@@ -54,6 +71,8 @@ def main():
             "catalog": any(t["id"] == "python-fastapi" for t in data["/api/v1/templates"]),
             "metrics": data["counter"],
         }
+        if args.check_histogram:
+            checks["histogram"] = data["histogram"]
         failed = [key for key, passed in checks.items() if not passed]
         if failed:
             raise RuntimeError(f"{name} failed: {', '.join(failed)}")

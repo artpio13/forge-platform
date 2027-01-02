@@ -2,6 +2,13 @@
 
 Each release tracks the platform configuration. The API image changes only when application code changes.
 
+## v0.5.0 · Continuous integration
+
+- Added [pull request checks](docs/labs/07-continuous-integration.md) for the API, both Helm charts, pod permissions and observability resources.
+- Added a disposable kind deployment that checks both replicas and the Kubernetes Service using the image built for the tested commit.
+- Extended the LAB04 verifier with optional context, image and histogram checks. The existing local command keeps its defaults.
+- [Recorded the first CI run](docs/labs/07-results.md) and documented the Windows PyYAML installation workaround.
+
 ## v0.4.0 · Observability and alerting
 
 - Added Prometheus scrape monitoring, Grafana panels and rules for missing scrapes and insufficient replicas.

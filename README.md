@@ -4,6 +4,10 @@ A local Kubernetes lab for deploying a Python API, testing a rolling update and 
 
 **[Autoscaling results](docs/labs/05-results.md) · [Run the experiment](docs/labs/05-cpu-autoscaling.md) · [Rolling update](docs/labs/04-rolling-update.md) · [Changelog](CHANGELOG.md)**
 
+## Can a pull request deploy to a clean cluster?
+
+[Forge CI run #1](https://github.com/artpio13/forge-platform/actions/runs/53295041257) finished in **90 seconds**. Both replicas passed six endpoint checks each. An in-cluster request through the Kubernetes Service returned HTTP 200, then the runner removed the temporary kind cluster. [See the timing breakdown and test evidence](docs/labs/07-results.md).
+
 ## How did Prometheus detect a burst of 404s?
 
 A controlled test sent **16 requests** to a missing route on the local cluster. The client observed the warning in Alertmanager after **48.35 seconds**. After the test traffic stopped, the warning cleared and the platform endpoint returned HTTP 200.
@@ -15,6 +19,7 @@ A controlled test sent **16 requests** to a missing route on the local cluster. 
 | [Prometheus and Grafana](docs/labs/06-observability.md) | API traffic, scrape health and available replicas |
 | [Loki and Alloy](docs/labs/06b-results.md) | Trace a request by its probe ID |
 | [Latency and alert recovery](docs/labs/06c-results.md) | Compare the alert timeline with the access logs and [repeat the drill](docs/labs/06c-latency-alerts.md) |
+| [Continuous integration](docs/labs/07-continuous-integration.md) | [Inspect the first run](docs/labs/07-results.md) or repeat the API and Helm checks locally |
 
 ## What happened under load?
 
@@ -107,6 +112,6 @@ The single worker limits this lab to pod-level recovery. The results do not esta
 | `/api/v1/platform` | Platform name, version and environment |
 | `/api/v1/runtime` | Pod, namespace and node identity |
 | `/api/v1/templates` | Read-only catalog with a Python example and planned Java and .NET entries |
-| `/metrics` | Per-process HTTP counters in Prometheus text format |
+| `/metrics` | Per-process HTTP counters and API duration histograms in Prometheus text format |
 
-The next experiment will compare application latency and replica counts on a Grafana dashboard. Prometheus scraping, dashboards and alerts are planned work.
+The [latency and alert report](docs/labs/06c-results.md) connects these metrics to Grafana, Loki and Alertmanager. The [CI workflow](.github/workflows/ci.yml) checks the API histogram in each replica.

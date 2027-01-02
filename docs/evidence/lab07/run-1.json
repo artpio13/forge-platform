@@ -1,0 +1,99 @@
+{
+  "workflow": "Forge CI",
+  "run_number": 1,
+  "attempt": 1,
+  "run_url": "https://github.com/artpio13/forge-platform/actions/runs/53295041257",
+  "event": "pull_request",
+  "pull_request": "https://github.com/artpio13/forge-platform/pull/2",
+  "base_sha": "5d2ec5b2aeac28a31443e73e4a5c9058d81b636c",
+  "head_sha": "7cf1f9b57c76039748d5b404123689e51636b396",
+  "tested_merge_sha": "ea41f8387208963e823d769b8443df1b0b2a2cf3",
+  "head_and_merge_tree": "2f43fdff63e80a0e992c309f75a0d9cd105fd247",
+  "started_at": "2027-01-02T12:06:57Z",
+  "updated_at": "2027-01-02T12:08:27Z",
+  "elapsed_seconds": 90,
+  "conclusion": "success",
+  "jobs": [
+    {
+      "name": "API and Helm",
+      "html_url": "https://github.com/artpio13/forge-platform/actions/runs/53295041257/job/165047826203",
+      "started_at": "2027-01-02T12:07:01Z",
+      "completed_at": "2027-01-02T12:07:13Z",
+      "conclusion": "success",
+      "duration_seconds": 12,
+      "steps": [
+        {
+          "name": "Install test dependencies",
+          "conclusion": "success",
+          "duration_seconds": 4
+        },
+        {
+          "name": "Test the API",
+          "conclusion": "success",
+          "duration_seconds": 1
+        },
+        {
+          "name": "Lint both charts",
+          "conclusion": "success",
+          "duration_seconds": 3
+        },
+        {
+          "name": "Check rendered manifests and regression cases",
+          "conclusion": "success",
+          "duration_seconds": 0
+        }
+      ]
+    },
+    {
+      "name": "Docker and kind",
+      "html_url": "https://github.com/artpio13/forge-platform/actions/runs/53295041257/job/165047921642",
+      "started_at": "2027-01-02T12:07:16Z",
+      "completed_at": "2027-01-02T12:08:27Z",
+      "conclusion": "success",
+      "duration_seconds": 71,
+      "steps": [
+        {
+          "name": "Inspect runner tools and isolate kubeconfig",
+          "conclusion": "success",
+          "duration_seconds": 5
+        },
+        {
+          "name": "Build the tested revision",
+          "conclusion": "success",
+          "duration_seconds": 9
+        },
+        {
+          "name": "Create temporary cluster",
+          "conclusion": "success",
+          "duration_seconds": 38
+        },
+        {
+          "name": "Load image and install the fixed-replica chart",
+          "conclusion": "success",
+          "duration_seconds": 8
+        },
+        {
+          "name": "Verify both replicas and the Service",
+          "conclusion": "success",
+          "duration_seconds": 2
+        },
+        {
+          "name": "Record the verified image and checks",
+          "conclusion": "success",
+          "duration_seconds": 0
+        },
+        {
+          "name": "Inspect failed rollout",
+          "conclusion": "skipped",
+          "duration_seconds": 0
+        },
+        {
+          "name": "Delete temporary cluster",
+          "conclusion": "success",
+          "duration_seconds": 5
+        }
+      ]
+    }
+  ],
+  "summary_capture": "../../images/lab07/forge-ci-run-1.webp"
+}
