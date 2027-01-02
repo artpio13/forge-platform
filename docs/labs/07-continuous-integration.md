@@ -2,6 +2,8 @@
 
 An API test can pass even when a Service selects the wrong pods. [Forge CI](../../.github/workflows/ci.yml) checks the API, renders the charts and then starts a fresh kind cluster to test traffic through Kubernetes. The existing lab on your workstation stays separate.
 
+[First run results](07-results.md) · [Run metadata](../evidence/lab07/run-1.json)
+
 ## What runs on GitHub
 
 Open a pull request into `master`. A push to that PR runs the checks again. A push to `master` tests the resulting commit, and a manual run is available once the workflow is on the default branch. The first push to a feature branch alone does not trigger this workflow.
@@ -49,6 +51,27 @@ To see an unsafe change get rejected, run one test from the repository root.
 
 The test mutates copies of the rendered pod in memory. An `OK` result means the policy rejected all six cases, including a root user override and a writable root filesystem. Nothing is applied to a cluster.
 
+### Windows with Python 3.15
+
+The local Windows run used Python 3.15.3 and Helm 4.3.3. pip downloaded PyYAML 6.0.3 as source and the optional C extension required Microsoft Visual C++. If you see that build error, use the pure Python implementation in the project virtual environment. This keeps the pinned version and restores the previous environment setting after installation.
+
+```powershell
+$python = (Resolve-Path .\.venv\Scripts\python.exe).Path
+$previous = $env:PYYAML_FORCE_LIBYAML
+try {
+    $env:PYYAML_FORCE_LIBYAML = "0"
+    & $python -m pip install --no-cache-dir --no-binary=PyYAML "PyYAML==6.0.3"
+    if ($LASTEXITCODE -ne 0) { throw "PyYAML installation failed" }
+} finally {
+    $env:PYYAML_FORCE_LIBYAML = $previous
+}
+& $python -m pip install -r scripts/ci/requirements.txt
+& $python -c "import yaml; print(yaml.__version__, yaml.__with_libyaml__)"
+& $python -m unittest discover -s scripts/ci -v
+```
+
+The Windows run printed `6.0.3 False` and passed all seven manifest tests. Here `False` means the optional extension is disabled. A successful `pip check` alone cannot confirm that `import yaml` works.
+
 ## Follow one image through the second job
 
 1. Docker builds `forge-platform-api:ci-<sha>` from the checked-out revision. The job checks the image user before cluster creation. On a pull request, the tested SHA can represent GitHub's test merge.
@@ -69,4 +92,4 @@ The image tag identifies a build. The API still reports version `0.2.0`. The CI 
 | Per-pod probe fails | Check the named replica, its metadata and the counter or histogram assertion. |
 | Both replicas pass but the Service probe fails | Check the Service selector, named port, endpoints and cluster DNS. |
 
-For a portfolio record, link the run and its tested SHA from the PR, then capture both job results and the smoke-test summary. Mark the exercise complete only after both jobs pass. The workflow reports status. Requiring a passing check before merge is a separate repository setting.
+For each new revision, check both job results and compare the image tag in the summary with the tested SHA. The workflow reports status. Requiring a passing check before merge is a separate repository setting.
