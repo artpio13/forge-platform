@@ -2,7 +2,7 @@
 
 Each release tracks the platform configuration. The API image changes only when application code changes.
 
-## Unreleased · Continuous integration
+## v0.5.0 · Continuous integration
 
 - Added [pull request checks](docs/labs/07-continuous-integration.md) for the API, both Helm charts, pod permissions and observability resources.
 - Added a disposable kind deployment that checks both replicas and the Kubernetes Service using the image built for the tested commit.
